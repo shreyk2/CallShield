@@ -6,7 +6,7 @@ from typing import Optional
 import numpy as np
 from pathlib import Path
 
-from ..services.voice_embedding import get_voice_embedding
+from ..services.voice_embedding import NotEnoughSpeech, get_voice_embedding
 from ..services.audio_processor import AudioProcessor
 from ..config import get_settings
 from ..dependencies import verify_token
@@ -81,8 +81,14 @@ async def create_enrollment(
         # Convert to tensor
         audio_tensor = audio_processor.concatenate_chunks(audio_chunks)
         
-        # Generate embedding
-        embedding = voice_embedding.compute_embedding(audio_tensor)
+        # Generate embedding (pauses and background noise are removed first)
+        try:
+            embedding = voice_embedding.compute_embedding(audio_tensor)
+        except NotEnoughSpeech:
+            raise HTTPException(
+                status_code=400,
+                detail="Not enough speech detected. Please record again and speak for the full time."
+            )
         
         # Save enrollment
         embeddings_dir = Path(settings.embeddings_dir)
@@ -112,6 +118,8 @@ async def create_enrollment(
             embedding_dimension=len(embedding)
         )
         
+    except HTTPException:
+        raise  # keep deliberate 4xx errors instead of turning them into 500s
     except Exception as e:
         raise HTTPException(
             status_code=500,

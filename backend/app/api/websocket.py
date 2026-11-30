@@ -3,7 +3,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect, WebSocketExceptio
 import torch
 from ..services import get_session_manager, DeepfakeDetector
 from ..services.audio_processor import AudioProcessor
-from ..services.voice_embedding import get_voice_embedding
+from ..services.voice_embedding import NotEnoughSpeech, get_voice_embedding
 from ..services.agent_script import get_current_window
 from ..services.social_engineering import SocialEngineeringDetector
 from ..config import get_settings
@@ -123,7 +123,10 @@ async def audio_stream(websocket: WebSocket, session_id: str):
                         # Store match score
                         session_manager.append_match_score(session_id, match_score)
                         print(f"  ✅ Voice match score: {match_score:.3f} | Total scores: {len(session.match_scores)}")
-                        
+
+                    except NotEnoughSpeech as e:
+                        # Mostly pauses in this window: skip it rather than score silence
+                        print(f"  ⏸ Voice match skipped: {e}")
                     except Exception as e:
                         pass
                     
