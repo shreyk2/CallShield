@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     
     # Google Gemini (for social engineering analysis)
     gemini_api_key: str = ""
+    # gemini-2.5-flash was retired. flash-lite answers in ~1s vs 3-9s for flash,
+    # which matters for a check that runs every 8s. Override via GEMINI_MODEL.
+    gemini_model: str = "gemini-3.5-flash-lite"
     
     # Session management
     max_sessions: int = 100
