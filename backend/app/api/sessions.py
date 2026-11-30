@@ -1,6 +1,6 @@
 """Session API endpoints"""
 from fastapi import APIRouter, HTTPException, Depends
-from ..models.schemas import SessionCreate, SessionResponse, RiskResponse, RiskStatus
+from ..models.schemas import SessionCreate, SessionResponse, RiskResponse, RiskStatus, RiskFactor
 from ..services import get_session_manager
 from ..services.risk_engine import RiskEngine
 from ..dependencies import verify_token
@@ -52,32 +52,26 @@ async def get_risk(session_id: str):
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     
-    # Compute risk assessment
-    mean_match, mean_fake, status, reason = risk_engine.compute_risk(
+    # Combine all three signals into one verdict with reasons
+    assessment = risk_engine.assess(
         match_scores=session.match_scores,
         fake_scores=session.fake_scores,
+        se_results=session.se_results,
     )
-    
-    # Convert to 0-100 scale for UI
-    match_score = risk_engine.normalize_to_100(mean_match)
-    fake_score = risk_engine.normalize_to_100(mean_fake)
-    
-    # Get latest SE result
-    se_result = session.se_results[-1] if session.se_results else None
-    se_risk_score = se_result["risk_score"] if se_result else 0
-    se_risk_level = se_result["risk_level"] if se_result else "SAFE"
-    se_flagged_phrases = se_result["flagged_phrases"] if se_result else []
-    se_reason = se_result["reason"] if se_result else ""
-    
+
+    # The se_* fields show the same worst-so-far result the verdict used
+    se = assessment.social_engineering
+
     return RiskResponse(
-        match_score=match_score,
-        fake_score=fake_score,
-        status=status,
-        status_reason=reason,
-        se_risk_score=se_risk_score,
-        se_risk_level=se_risk_level,
-        se_flagged_phrases=se_flagged_phrases,
-        se_reason=se_reason
+        match_score=risk_engine.normalize_to_100(assessment.mean_match),
+        fake_score=risk_engine.normalize_to_100(assessment.mean_fake),
+        status=assessment.status,
+        status_reason=assessment.reason,
+        se_risk_score=se["risk_score"] if se else 0,
+        se_risk_level=se["risk_level"] if se else "SAFE",
+        se_flagged_phrases=se["flagged_phrases"] if se else [],
+        se_reason=se["reason"] if se else "",
+        factors=[RiskFactor(**vars(f)) for f in assessment.factors],
     )
 
 
