@@ -21,19 +21,21 @@ class DeepfakeDetector:
         self.api_key = api_key
         self.use_stub = not api_key
     
-    async def detect(self, audio_bytes: bytes) -> float:
+    async def detect(self, audio_bytes: bytes) -> Optional[float]:
         """
         Detect if audio is AI-generated using Aurigin.AI API.
         Uses multipart/form-data upload with "file" field.
-        
+
         Args:
             audio_bytes: WAV format audio bytes
-            
+
         Returns:
-            Probability [0, 1] that audio is synthetic
+            Probability [0, 1] that audio is synthetic, or None if the check
+            could not run (no API key, API error, bad response). None must not
+            be treated as 0.0: "we don't know" is not the same as "looks real".
         """
         if self.use_stub:
-            return 0.0  # No API key configured
+            return None  # No API key configured
         
         try:
             import time
@@ -66,7 +68,7 @@ class DeepfakeDetector:
             
             if not predictions or not probabilities:
                 print(f"    ✗ Invalid API response: {result}")
-                return 0.0
+                return None
             
             # Count fake vs real predictions
             fake_count = sum(1 for p in predictions if p == "fake")
@@ -84,7 +86,7 @@ class DeepfakeDetector:
             
         except Exception as e:
             print(f"✗ Aurigin.AI detection error: {e}")
-            return 0.0
+            return None
     
     def bytes_to_wav(self, pcm_bytes: bytes, sample_rate: int = 16000) -> bytes:
         """

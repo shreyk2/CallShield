@@ -145,10 +145,14 @@ async def audio_stream(websocket: WebSocket, session_id: str):
                             # Detect deepfake (async)
                             fake_score = await deepfake_detector.detect(wav_bytes)
                             
-                            # Store fake score
-                            session_manager.append_fake_score(session_id, fake_score)
-                            
-                            # Update last check time
+                            # Store fake score only if the check actually ran.
+                            # None = detector unavailable, which the risk engine
+                            # reports honestly instead of counting it as 0% fake.
+                            if fake_score is not None:
+                                session_manager.append_fake_score(session_id, fake_score)
+
+                            # Update last check time (also after a failure, so a
+                            # dead API isn't retried on every audio chunk)
                             last_deepfake_check = session.elapsed_time
                             
                         except Exception as e:
