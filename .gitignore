@@ -54,3 +54,6 @@ data/
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Personal AI collaboration notes
+AI_LOG.md

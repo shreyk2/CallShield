@@ -6,6 +6,18 @@ from dotenv import load_dotenv
 load_dotenv()
 
 SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET")
+SUPABASE_URL = os.getenv("NEXT_PUBLIC_SUPABASE_URL", "").rstrip("/")
+
+# Newer Supabase projects sign access tokens with asymmetric keys (ES256/RS256)
+# and publish the public keys here. PyJWKClient caches them after the first fetch.
+_jwks_client = None
+
+
+def _get_jwks_client() -> jwt.PyJWKClient:
+    global _jwks_client
+    if _jwks_client is None:
+        _jwks_client = jwt.PyJWKClient(f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json")
+    return _jwks_client
 
 async def verify_token(authorization: str = Header(...)):
     if not SUPABASE_JWT_SECRET or SUPABASE_JWT_SECRET == "your_jwt_secret_here":
@@ -20,13 +32,20 @@ async def verify_token(authorization: str = Header(...)):
             
         token = authorization.split(" ")[1]
         
-        # If secret is missing, we can't verify signature securely.
-        # For strict security, we should fail.
-        if not SUPABASE_JWT_SECRET:
-             raise HTTPException(status_code=500, detail="Server misconfiguration: Missing JWT Secret")
+        alg = jwt.get_unverified_header(token).get("alg")
 
-        # Verify the token
-        payload = jwt.decode(token, SUPABASE_JWT_SECRET, algorithms=["HS256"], audience="authenticated")
+        if alg == "HS256":
+            # Legacy Supabase projects: shared-secret signature.
+            # If secret is missing, we can't verify signature securely.
+            if not SUPABASE_JWT_SECRET:
+                raise HTTPException(status_code=500, detail="Server misconfiguration: Missing JWT Secret")
+            payload = jwt.decode(token, SUPABASE_JWT_SECRET, algorithms=["HS256"], audience="authenticated")
+        else:
+            # Asymmetric signing keys: verify against the project's published public keys.
+            if not SUPABASE_URL:
+                raise HTTPException(status_code=500, detail="Server misconfiguration: Missing Supabase URL")
+            signing_key = _get_jwks_client().get_signing_key_from_jwt(token)
+            payload = jwt.decode(token, signing_key.key, algorithms=["ES256", "RS256"], audience="authenticated")
         # Prefer email for display purposes in this demo, fallback to UUID
         return payload.get('email', payload['sub'])
     except jwt.ExpiredSignatureError:
