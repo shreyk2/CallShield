@@ -6,6 +6,16 @@ export interface SessionResponse {
   agent_prompt: string;
 }
 
+export type FactorLevel = 'unavailable' | 'ok' | 'warning' | 'alert';
+
+// One signal's contribution to the verdict (computed by the backend risk engine)
+export interface RiskFactor {
+  signal: 'voice_match' | 'deepfake' | 'social_engineering';
+  level: FactorLevel;
+  score: number | null;
+  detail: string;
+}
+
 export interface RiskResponse {
   match_score: number;
   fake_score: number;
@@ -16,6 +26,7 @@ export interface RiskResponse {
   se_risk_level?: string;
   se_flagged_phrases?: string[];
   se_reason?: string;
+  factors?: RiskFactor[];
 }
 
 export interface SessionStatus {
