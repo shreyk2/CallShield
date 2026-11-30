@@ -62,7 +62,12 @@ const LEVEL_STYLE: Record<FactorLevel, { text: string; box: string; icon: typeof
   unavailable: { text: "text-slate-500", box: "border-slate-800 bg-slate-900/50", icon: Clock },
 };
 
-export function AgentDashboard() {
+interface AgentDashboardProps {
+  /** Inside another page (e.g. Live Demo): skip full-page height and padding */
+  embedded?: boolean;
+}
+
+export function AgentDashboard({ embedded = false }: AgentDashboardProps) {
   const [sessionId, setSessionId] = useState<string>('');
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [isAutoLoaded, setIsAutoLoaded] = useState(false);
@@ -219,9 +224,9 @@ export function AgentDashboard() {
 
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-50 p-6 font-sans">
+    <div className={cn("@container bg-slate-950 text-slate-50 font-sans", !embedded && "min-h-screen p-6")}>
       {/* Top Header Bar */}
-      <header className="flex items-center justify-between mb-6 bg-slate-900/50 p-4 rounded-xl border border-slate-800 backdrop-blur-sm">
+      <header className="flex flex-wrap items-center justify-between gap-4 mb-6 bg-slate-900/50 p-4 rounded-xl border border-slate-800 backdrop-blur-sm">
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-2">
             <div className="h-10 w-10 rounded-full bg-blue-600 flex items-center justify-center font-bold text-lg">
@@ -275,7 +280,7 @@ export function AgentDashboard() {
               {riskScore.status_reason}
             </p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 @2xl:grid-cols-3 gap-3">
             {riskScore.factors.map((factor) => {
               const info = SIGNAL_INFO[factor.signal];
               const style = LEVEL_STYLE[factor.level] ?? LEVEL_STYLE.unavailable;
@@ -355,7 +360,7 @@ export function AgentDashboard() {
       <div className="grid grid-cols-12 gap-6">
         
         {/* Left Column: Customer Info */}
-        <div className="col-span-12 lg:col-span-3 space-y-6">
+        <div className="col-span-12 @3xl:col-span-5 @3xl:order-1 @6xl:col-span-3 space-y-6">
           <Card className="bg-slate-900 border-slate-800 text-slate-50">
             <CardHeader className="pb-2">
               <CardTitle className="text-lg text-slate-400 font-medium">Customer Profile</CardTitle>
@@ -426,7 +431,7 @@ export function AgentDashboard() {
         </div>
 
         {/* Center Column: Active Cards & Transactions */}
-        <div className="col-span-12 lg:col-span-6 space-y-6">
+        <div className="col-span-12 @3xl:order-3 @6xl:order-2 @6xl:col-span-6 space-y-6">
           
           {/* Active Cards */}
           <Card className="bg-slate-900 border-slate-800 text-slate-50">
@@ -524,7 +529,7 @@ export function AgentDashboard() {
         </div>
 
         {/* Right Column: Security & Actions */}
-        <div className="col-span-12 lg:col-span-3 space-y-6">
+        <div className="col-span-12 @3xl:col-span-7 @3xl:order-2 @6xl:order-3 @6xl:col-span-3 space-y-6">
           
           {/* Security Section */}
           <Card className="bg-slate-900 border-slate-800 text-slate-50">
