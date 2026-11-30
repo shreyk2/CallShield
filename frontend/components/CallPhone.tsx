@@ -7,7 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Phone, PhoneOff, Mic, MicOff, Grid3x3, Volume2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function CallPhone() {
+interface CallPhoneProps {
+  /** Narrow column next to the dashboard (Live Demo): tighter spacing, no placeholder buttons */
+  compact?: boolean;
+}
+
+export function CallPhone({ compact = false }: CallPhoneProps) {
   const { sessionId, isRecording, startCall, endCall, sessionStartTime, setShouldSendAudio } = useCallSession();
   const { isAgentSpeaking, currentText } = useAgentAudio(isRecording, sessionStartTime, setShouldSendAudio);
   
@@ -55,7 +60,10 @@ export function CallPhone() {
     // - w-full: Takes full width of the parent container
     // - min-h-[...]: Calculates height to fit screen minus header (approx 140px)
     // - rounded-3xl: Gives it a modern "App within an App" look
-    <div className="w-full min-h-[calc(100vh-140px)] bg-gradient-to-b from-slate-900 to-slate-950 flex flex-col items-center justify-between py-8 px-4 text-white overflow-hidden font-sans rounded-3xl shadow-2xl border border-slate-800 relative">
+    <div className={cn(
+      "w-full bg-gradient-to-b from-slate-900 to-slate-950 flex flex-col items-center justify-between px-4 text-white overflow-hidden font-sans rounded-3xl shadow-2xl border border-slate-800 relative",
+      compact ? "min-h-[480px] xl:h-[calc(100vh-120px)] xl:min-h-[560px] py-6" : "min-h-[calc(100vh-140px)] py-8"
+    )}>
       
       {/* Top Bar */}
       <div className="w-full max-w-md flex justify-between items-center opacity-50 text-xs mb-4">
@@ -65,7 +73,7 @@ export function CallPhone() {
       </div>
 
       {/* Main Caller Info */}
-      <div className="flex-1 flex flex-col items-center justify-center w-full max-w-md space-y-8 animate-in fade-in duration-700">
+      <div className={cn("flex-1 flex flex-col items-center justify-center w-full max-w-md animate-in fade-in duration-700", compact ? "space-y-5" : "space-y-8")}>
         
         {/* Avatar Placeholder - UPDATED WITH LOGO */}
         <div className="relative">
@@ -76,7 +84,7 @@ export function CallPhone() {
           )} />
           
           {/* The circle container */}
-          <div className="h-32 w-32 rounded-full border-4 border-slate-800 shadow-2xl overflow-hidden bg-slate-900 flex items-center justify-center relative z-10 p-4">
+          <div className={cn(compact ? "h-24 w-24" : "h-32 w-32", "rounded-full border-4 border-slate-800 shadow-2xl overflow-hidden bg-slate-900 flex items-center justify-center relative z-10 p-4")}>
              {/* REPLACED TEXT SPAN WITH IMAGE URL */}
              <img 
                src="https://upload.wikimedia.org/wikipedia/commons/thumb/9/98/Capital_One_logo.svg/2560px-Capital_One_logo.svg.png" 
@@ -87,7 +95,7 @@ export function CallPhone() {
         </div>
 
         <div className="text-center space-y-2">
-          <h2 className="text-3xl font-semibold tracking-tight">Capital One Bank Support</h2>
+          <h2 className={cn(compact ? "text-2xl" : "text-3xl", "font-semibold tracking-tight")}>Capital One Bank Support</h2>
           <p className="text-slate-400 text-lg font-light">
             {isRecording ? "Call in progress..." : "Ready to connect"}
           </p>
@@ -116,26 +124,32 @@ export function CallPhone() {
       </div>
 
       {/* Controls */}
-      <div className="w-full max-w-md space-y-8 mb-8">
+      <div className={cn("w-full max-w-md", compact ? "space-y-4 mb-2" : "space-y-8 mb-8")}>
         
         {/* Secondary Actions */}
         <div className={cn(
-            "grid grid-cols-3 gap-4 transition-opacity duration-500",
+            "grid gap-4 transition-opacity duration-500",
+            compact ? "grid-cols-1" : "grid-cols-3",
             isRecording ? "opacity-100 pointer-events-auto" : "opacity-70 pointer-events-none"
           )}>
-            <Button variant="ghost" className="flex flex-col h-auto gap-2 text-white hover:bg-white/10 hover:text-white">
-              <div className="p-4 rounded-full bg-slate-800/50 backdrop-blur-sm">
-                <Volume2 className="w-6 h-6" />
-              </div>
-              <span className="text-xs font-light">Speaker</span>
-            </Button>
-            
-            <Button variant="ghost" className="flex flex-col h-auto gap-2 text-white hover:bg-white/10 hover:text-white">
-              <div className="p-4 rounded-full bg-slate-800/50 backdrop-blur-sm">
-                <Grid3x3 className="w-6 h-6" />
-              </div>
-              <span className="text-xs font-light">Keypad</span>
-            </Button>
+            {/* Speaker and Keypad are placeholders, so the narrow layout hides them */}
+            {!compact && (
+              <>
+              <Button variant="ghost" className="flex flex-col h-auto gap-2 text-white hover:bg-white/10 hover:text-white">
+                <div className="p-4 rounded-full bg-slate-800/50 backdrop-blur-sm">
+                  <Volume2 className="w-6 h-6" />
+                </div>
+                <span className="text-xs font-light">Speaker</span>
+              </Button>
+              
+              <Button variant="ghost" className="flex flex-col h-auto gap-2 text-white hover:bg-white/10 hover:text-white">
+                <div className="p-4 rounded-full bg-slate-800/50 backdrop-blur-sm">
+                  <Grid3x3 className="w-6 h-6" />
+                </div>
+                <span className="text-xs font-light">Keypad</span>
+              </Button>
+              </>
+            )}
 
             <Button 
               variant="ghost" 
@@ -153,7 +167,7 @@ export function CallPhone() {
         </div>
 
         {/* Main Action */}
-        <div className="flex justify-center pb-8">
+        <div className={cn("flex justify-center", compact ? "pb-2" : "pb-8")}>
           {!isRecording ? (
             <Button
               onClick={startCall}

@@ -48,6 +48,7 @@ export function Header() {
     { href: "/enrollment", label: "Enrollment", active: pathname === "/enrollment" },
     { href: "/call", label: "Call Simulation", active: pathname === "/call" },
     { href: "/dashboard", label: "Agent Dashboard", active: pathname === "/dashboard" },
+    { href: "/demo", label: "Live Demo", active: pathname === "/demo" },
   ];
 
   return (
