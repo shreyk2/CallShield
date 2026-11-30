@@ -1,33 +1,46 @@
 """Deepfake Detector - API wrapper for AI voice clone detection using Aurigin.AI"""
-import httpx
 import io
+import time
 import wave
-import os
 from typing import Optional
+
+import httpx
 
 
 class DeepfakeDetector:
     """Detect AI-generated/synthetic speech using Aurigin.AI"""
     
-    def __init__(self, api_url: str, api_key: str):
+    def __init__(
+        self,
+        api_url: str,
+        api_key: str,
+        transport: Optional[httpx.AsyncBaseTransport] = None,
+    ):
         """
         Initialize deepfake detector.
-        
+
         Args:
-            api_url: Base URL for Aurigin.AI API
+            api_url: Base URL for Aurigin.AI API (v1: https://api.aurigin.ai/v1)
             api_key: API key for authentication (x-api-key header)
+            transport: Optional httpx transport. Tests pass a fake one so no
+                real request (and no API credit) is ever used.
         """
         self.api_url = api_url.rstrip('/')
         self.api_key = api_key
         self.use_stub = not api_key
-    
+        self.transport = transport
+
     async def detect(self, audio_bytes: bytes) -> Optional[float]:
         """
-        Detect if audio is AI-generated using Aurigin.AI API.
-        Uses multipart/form-data upload with "file" field.
+        Detect if audio is AI-generated using Aurigin.AI API (v1).
+        Uploads the WAV as multipart/form-data in the "file" field.
+
+        v1 response (relevant part):
+            {"global": {"score": 0.0-1.0, "result": "bonafide" | "spoofed" | ...}, ...}
+        where score 0 = real voice and 1 = AI-generated.
 
         Args:
-            audio_bytes: WAV format audio bytes
+            audio_bytes: WAV format audio bytes (Aurigin's limit is 5 MB)
 
         Returns:
             Probability [0, 1] that audio is synthetic, or None if the check
@@ -36,54 +49,33 @@ class DeepfakeDetector:
         """
         if self.use_stub:
             return None  # No API key configured
-        
+
         try:
-            import time
-            total_start = time.time()
-            print("  🔍 Starting Aurigin.AI deepfake detection...")
-            
-            # Prepare multipart form data
-            files = {
-                "file": ("recording.wav", audio_bytes, "audio/wav")
-            }
-            
-            # Make API request
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            start = time.time()
+            async with httpx.AsyncClient(timeout=30.0, transport=self.transport) as client:
                 response = await client.post(
                     f"{self.api_url}/predict",
                     headers={"x-api-key": self.api_key},
-                    files=files
+                    data={"device": "api"},
+                    files={"file": ("recording.wav", audio_bytes, "audio/wav")},
                 )
-                print(f"    [DEBUG] Raw HTTP Status: {response.status_code}")
-                print(f"    [DEBUG] Raw Response Text: {response.text}")
-                response.raise_for_status()
-                result = response.json()
-            
-            total_time = time.time() - total_start
-            
-            # Extract AI probability from response
-            # Actual API format: {"predictions": ["real", "fake", ...], "global_probability": [0.001, 0.99, ...]}
-            predictions = result.get("predictions", [])
-            probabilities = result.get("global_probability", [])
-            
-            if not predictions or not probabilities:
-                print(f"    ✗ Invalid API response: {result}")
+
+            if response.status_code != 200:
+                # e.g. 401 bad key, 413 file over 5 MB, 422 unreadable audio
+                print(f"✗ Aurigin.AI HTTP {response.status_code}: {response.text[:200]}")
                 return None
-            
-            # Count fake vs real predictions
-            fake_count = sum(1 for p in predictions if p == "fake")
-            total_count = len(predictions)
-            
-            # Calculate mean probability - these are probabilities of being FAKE
-            # So we can use the mean directly as AI probability
-            mean_fake_prob = sum(probabilities) / len(probabilities) if probabilities else 0.0
-            
-            ai_prob = mean_fake_prob
-            
-            print(f"  ✓ Aurigin.AI: {ai_prob:.3f} ({ai_prob*100:.1f}% AI) - {fake_count}/{total_count} fake segments in {total_time:.1f}s")
-            
-            return ai_prob
-            
+
+            result = response.json()
+            score = (result.get("global") or {}).get("score")
+            # bool is a subclass of int in Python, so reject it explicitly
+            if isinstance(score, bool) or not isinstance(score, (int, float)) or not 0.0 <= score <= 1.0:
+                print(f"✗ Aurigin.AI response missing a valid global.score: {str(result)[:200]}")
+                return None
+
+            label = result["global"].get("result", "?")
+            print(f"  ✓ Aurigin.AI: {score:.3f} ({label}) in {time.time() - start:.1f}s")
+            return float(score)
+
         except Exception as e:
             print(f"✗ Aurigin.AI detection error: {e}")
             return None

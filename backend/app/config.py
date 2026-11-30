@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     
     # Deepfake detection - Aurigin.AI (active)
     fake_threshold: float = 0.2  # Probability threshold for SAFE
-    aurigin_api_url: str = "https://aurigin.ai/api-ext"
+    aurigin_api_url: str = "https://api.aurigin.ai/v1"
     aurigin_api_key: str = ""
     
     # Deepfake detection - Undetectable.AI (backup)
