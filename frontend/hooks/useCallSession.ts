@@ -1,11 +1,9 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { apiService } from '@/services/api';
 import { useAudioCapture } from './useAudioCapture';
-import { RiskResponse } from '@/types';
 
 export const useCallSession = () => {
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [riskStatus, setRiskStatus] = useState<RiskResponse | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const [sessionStartTime, setSessionStartTime] = useState<number | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -73,30 +71,26 @@ export const useCallSession = () => {
     localStorage.removeItem('active_session_id');
     
     setSessionId(null);
-    setRiskStatus(null);
   }, [stopAudioCapture]);
 
-  // Poll for risk updates
+  // End the call if the page unmounts mid-call (e.g. the user navigates away).
+  // Without this the mic and WebSocket keep running with no End button.
+  // A ref holds the latest endCall so this effect only runs on unmount.
+  const endCallRef = useRef(endCall);
   useEffect(() => {
-    if (!sessionId || !isConnected) return;
-
-    const interval = setInterval(async () => {
-      try {
-        const risk = await apiService.getSessionRisk(sessionId);
-        setRiskStatus(risk);
-      } catch (error) {
-        // Silent error
-      }
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [sessionId, isConnected]);
+    endCallRef.current = endCall;
+  }, [endCall]);
+  useEffect(() => {
+    return () => {
+      // Only if a call is live, so mounting /call never clears another tab's session
+      if (wsRef.current) endCallRef.current();
+    };
+  }, []);
 
   return {
     sessionId,
     isRecording,
     isConnected,
-    riskStatus,
     sessionStartTime,
     startCall,
     endCall,
