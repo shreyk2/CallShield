@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     
     # Deepfake detection - Aurigin.AI (active)
     fake_threshold: float = 0.2  # Probability threshold for SAFE
-    aurigin_api_url: str = "https://aurigin.ai/api-ext"
+    aurigin_api_url: str = "https://api.aurigin.ai/v1"
     aurigin_api_key: str = ""
     
     # Deepfake detection - Undetectable.AI (backup)
@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     
     # Google Gemini (for social engineering analysis)
     gemini_api_key: str = ""
+    # gemini-2.5-flash was retired. flash-lite answers in ~1s vs 3-9s for flash,
+    # which matters for a check that runs every 8s. Override via GEMINI_MODEL.
+    gemini_model: str = "gemini-3.5-flash-lite"
     
     # Session management
     max_sessions: int = 100

@@ -12,7 +12,7 @@ class SocialEngineeringDetector:
         
         # Configure Gemini for analysis
         genai.configure(api_key=self.settings.gemini_api_key)
-        self.gemini_model = genai.GenerativeModel('gemini-2.5-flash')
+        self.gemini_model = genai.GenerativeModel(self.settings.gemini_model)
         
         self.system_prompt = """You are a real-time social engineering detection system. 
 Analyze the following text from a phone call. 

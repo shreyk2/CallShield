@@ -31,6 +31,36 @@ import {
   Hash
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { RiskFactor, FactorLevel } from "@/types";
+
+// Display labels and icons for the three signals in the "Why" panel
+const SIGNAL_INFO: Record<RiskFactor['signal'], { label: string; icon: typeof Mic }> = {
+  voice_match: { label: "Voice Match", icon: Mic },
+  deepfake: { label: "AI Voice Check", icon: BrainCircuit },
+  social_engineering: { label: "Scam Tactics", icon: Siren },
+};
+
+// Headline colour for each overall status
+const STATUS_TEXT: Record<string, string> = {
+  HIGH_RISK: "text-red-400",
+  UNCERTAIN: "text-yellow-400",
+  SAFE: "text-green-400",
+  INITIAL: "text-slate-400",
+};
+
+// Voice and deepfake scores are percentages; scam tactics is a 0-100 risk score
+const formatScore = (factor: RiskFactor) => {
+  if (factor.score === null) return factor.level;
+  return factor.signal === "social_engineering" ? `${factor.score}/100` : `${factor.score}%`;
+};
+
+// Colour and status icon for each factor level
+const LEVEL_STYLE: Record<FactorLevel, { text: string; box: string; icon: typeof Mic }> = {
+  ok: { text: "text-green-400", box: "border-green-500/30 bg-green-500/5", icon: CheckCircle2 },
+  warning: { text: "text-yellow-400", box: "border-yellow-500/30 bg-yellow-500/5", icon: AlertTriangle },
+  alert: { text: "text-red-400", box: "border-red-500/40 bg-red-500/10", icon: XCircle },
+  unavailable: { text: "text-slate-500", box: "border-slate-800 bg-slate-900/50", icon: Clock },
+};
 
 export default function DashboardPage() {
   const [sessionId, setSessionId] = useState<string>('');
@@ -39,7 +69,6 @@ export default function DashboardPage() {
   const [callDuration, setCallDuration] = useState(0);
   const [showAIAlert, setShowAIAlert] = useState(false);
   const [hasShownAIAlert, setHasShownAIAlert] = useState(false);
-  const [hasAICheckReturned, setHasAICheckReturned] = useState(false);
 
   useEffect(() => {
     // Check for active session from Call page
@@ -132,6 +161,8 @@ export default function DashboardPage() {
   // Derived state for UI
   const voiceMatch = riskScore?.match_score ?? 0;
   const fraudRisk = riskScore?.fake_score ?? 0;
+  const deepfakeUnavailable =
+    riskScore?.factors?.find((f) => f.signal === "deepfake")?.level === "unavailable";
 
   // Show modal when fraud risk exceeds 50% (only once per session)
   useEffect(() => {
@@ -145,16 +176,8 @@ export default function DashboardPage() {
   useEffect(() => {
     setHasShownAIAlert(false);
     setShowAIAlert(false);
-    setHasAICheckReturned(false);
   }, [activeSessionId]);
 
-  // Track when first AI check returns (fraudRisk > 0 means AI detection has run)
-  useEffect(() => {
-    if (fraudRisk > 0 && !hasAICheckReturned) {
-      setHasAICheckReturned(true);
-    }
-  }, [fraudRisk, hasAICheckReturned]);
-  
   // Helper functions for dynamic labels
   const getVoiceConfidence = () => {
     if (voiceMatch >= 80) return { label: "High Confidence", color: "text-green-400" };
@@ -168,16 +191,17 @@ export default function DashboardPage() {
     return { label: "Low Risk", color: "text-green-400" };
   };
 
+  // The banner follows the backend verdict directly. Missing detectors are
+  // reported as "unavailable" factors, so no client-side guessing is needed.
   const getAuthStatus = () => {
-    // Stay yellow until AI check returns
-    if (!riskScore || riskScore.status === 'INITIAL' || !hasAICheckReturned) {
+    if (!riskScore || riskScore.status === 'INITIAL') {
       return { text: "VERIFYING IDENTITY...", color: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30", icon: ShieldAlert };
     }
     switch (riskScore.status) {
       case 'HIGH_RISK':
         return { text: "HIGH RISK DETECTED", color: "bg-red-500/20 text-red-400 border-red-500/30", icon: ShieldAlert };
       case 'UNCERTAIN':
-        return { text: "VERIFYING IDENTITY...", color: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30", icon: ShieldAlert };
+        return { text: "NEEDS REVIEW", color: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30", icon: ShieldAlert };
       case 'SAFE':
         return { text: "CLIENT AUTHENTICATED (VOICE ID VERIFIED)", color: "bg-green-500/20 text-green-400 border-green-500/30", icon: ShieldCheck };
       default:
@@ -241,6 +265,40 @@ export default function DashboardPage() {
           {authStatus.text}
         </div>
       </header>
+
+      {/* Why this verdict: headline reason + one card per signal */}
+      {riskScore?.factors && riskScore.factors.length > 0 && (
+        <section className="mb-6 space-y-3">
+          <div className="flex items-baseline gap-3">
+            <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Why this verdict</h2>
+            <p className={cn("text-sm", STATUS_TEXT[riskScore.status] ?? "text-slate-400")}>
+              {riskScore.status_reason}
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {riskScore.factors.map((factor) => {
+              const info = SIGNAL_INFO[factor.signal];
+              const style = LEVEL_STYLE[factor.level] ?? LEVEL_STYLE.unavailable;
+              if (!info) return null;
+              return (
+                <div key={factor.signal} className={cn("p-3 rounded-lg border flex gap-3", style.box)}>
+                  <style.icon className={cn("h-5 w-5 shrink-0 mt-0.5", style.text)} />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+                      <info.icon className="h-4 w-4 text-slate-400" />
+                      {info.label}
+                      <span className={cn("ml-auto font-mono text-xs", style.text)}>
+                        {formatScore(factor)}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-1">{factor.detail}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* AI Detection Alert Modal */}
       {showAIAlert && (
@@ -520,6 +578,12 @@ export default function DashboardPage() {
                 {(!riskScore || riskScore.status === 'INITIAL') ? (
                   <div className="flex items-center gap-2 py-2">
                     <span className="text-2xl font-medium text-slate-400">Calculating...</span>
+                  </div>
+                ) : deepfakeUnavailable ? (
+                  // Don't show "0% Low Risk" when the check never ran
+                  <div className="py-2">
+                    <span className="text-2xl font-medium text-slate-500">Unavailable</span>
+                    <p className="text-xs text-slate-500 mt-1">No result from the deepfake detector.</p>
                   </div>
                 ) : (
                   <>

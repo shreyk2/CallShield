@@ -23,6 +23,14 @@ class SessionResponse(BaseModel):
     agent_prompt: str = Field(description="Initial agent greeting")
 
 
+class RiskFactor(BaseModel):
+    """One signal's contribution to the verdict"""
+    signal: str = Field(description="voice_match, deepfake or social_engineering")
+    level: str = Field(description="unavailable, ok, warning or alert")
+    score: int | None = Field(default=None, ge=0, le=100, description="Signal score (0-100), null if unavailable")
+    detail: str = Field(description="Plain-English reason for this signal's level")
+
+
 class RiskResponse(BaseModel):
     """Real-time risk analysis response"""
     match_score: int = Field(ge=0, le=100, description="Voice match score (0-100)")
@@ -35,6 +43,9 @@ class RiskResponse(BaseModel):
     se_risk_level: str = Field(default="SAFE", description="Social engineering risk level")
     se_flagged_phrases: list[str] = Field(default=[], description="Suspicious phrases detected")
     se_reason: str = Field(default="", description="Reason for social engineering flag")
+
+    # Why the status was chosen: one entry per signal
+    factors: list[RiskFactor] = Field(default=[], description="Per-signal breakdown of the verdict")
 
 
 class ErrorResponse(BaseModel):
