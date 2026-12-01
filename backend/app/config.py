@@ -1,7 +1,9 @@
 """Application configuration"""
 from functools import lru_cache
+from typing import Annotated
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -17,8 +19,18 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8000
     
-    # CORS
-    cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
+    # CORS: which websites may call this API. In deployment set CORS_ORIGINS to
+    # the frontend's URL(s), comma-separated, e.g.
+    #   CORS_ORIGINS=https://callshield.vercel.app,http://localhost:3000
+    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000", "http://localhost:5173"]
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _split_origins(cls, value):
+        if isinstance(value, str):
+            # A trailing slash would never match a browser's Origin header
+            return [o.strip().rstrip("/") for o in value.split(",") if o.strip()]
+        return value
     
     # Audio settings
     sample_rate: int = 16000
