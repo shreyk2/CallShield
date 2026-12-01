@@ -11,6 +11,9 @@ downloads/
 eggs/
 .eggs/
 lib/
+# ...but not the Next.js frontend's source folder (frontend/lib holds the
+# Supabase clients and utils; the Python rule above was hiding it)
+!frontend/lib/
 lib64/
 parts/
 sdist/
