@@ -6,8 +6,11 @@ from typing import Optional
 
 from .speech_filter import keep_speech
 
-# Less speech than this (after removing pauses) gives an unreliable voiceprint
-MIN_SPEECH_SECONDS = 1.0
+# Less speech than this (after removing pauses) gives an unreliable voiceprint.
+# Tuned on a real 52 s mock call: at 1.0 s, windows with ~1 s of speech still
+# scored as low as 0.61; at 2.0 s the lowest was 0.73 and windows wrongly
+# below the 0.8 threshold fell from 24% to 5%.
+MIN_SPEECH_SECONDS = 2.0
 
 
 class NotEnoughSpeech(ValueError):
@@ -66,7 +69,7 @@ class VoiceEmbedding:
         speech = keep_speech(audio_tensor, self.sample_rate)
         if speech.speech_seconds < MIN_SPEECH_SECONDS:
             raise NotEnoughSpeech(
-                f"only {speech.speech_seconds:.1f}s of speech (need {MIN_SPEECH_SECONDS:.0f}s)"
+                f"only {speech.speech_seconds:.1f}s of speech (need {MIN_SPEECH_SECONDS:.1f}s)"
             )
 
         self._load_model()

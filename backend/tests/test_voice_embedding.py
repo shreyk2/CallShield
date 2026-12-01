@@ -48,18 +48,18 @@ def embedder(tmp_path):
 
 
 def test_only_speech_reaches_the_model(embedder):
-    clip = audio(tone(1), room(2), tone(1), room(2))  # 6 s, about 2 s of it speech
+    clip = audio(tone(1.5), room(2), tone(1.5), room(2))  # 7 s, about 3 s of it speech
     embedding = embedder.compute_embedding(clip)
 
     assert embedding.shape == (192,)
     (batch,) = embedder.model.inputs
     assert batch.shape[0] == 1
     seconds_sent = batch.shape[1] / SR
-    assert 1.9 <= seconds_sent <= 2.3  # pauses removed, not the full 6 s
+    assert 2.9 <= seconds_sent <= 3.3  # pauses removed, not the full 7 s
 
 
 def test_mostly_silence_raises_and_never_calls_model(embedder):
-    clip = audio(room(5), tone(0.5), room(5))  # half a second of speech
+    clip = audio(room(5), tone(1.5), room(5))  # 1.5 s of speech: under the 2 s minimum
     with pytest.raises(NotEnoughSpeech):
         embedder.compute_embedding(clip)
     assert embedder.model.inputs == []
@@ -73,7 +73,7 @@ def test_verify_speaker_passes_the_error_up(embedder, tmp_path):
 
 def test_verify_speaker_scores_speech(embedder, tmp_path):
     np.save(tmp_path / "caller_embedding.npy", np.ones(192))
-    score = embedder.verify_speaker(audio(tone(2), room(2)), "caller")
+    score = embedder.verify_speaker(audio(tone(3), room(2)), "caller")
     assert score == pytest.approx(1.0)  # fake encoder returns the same vector
 
 
@@ -98,8 +98,8 @@ def client():
 
 
 def test_enrollment_with_mostly_silence_is_rejected_as_400(client):
-    # 6 s passes the length check, but holds only half a second of speech
-    files = wav_upload(np.concatenate([room(3), tone(0.5), room(2.5)]))
+    # 6 s passes the length check, but holds only 1.5 s of speech
+    files = wav_upload(np.concatenate([room(3), tone(1.5), room(1.5)]))
     response = client.post("/enrollment/create", files=files, data={"name": "Test"})
     assert response.status_code == 400
     assert "Not enough speech" in response.json()["detail"]
