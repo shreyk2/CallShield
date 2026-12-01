@@ -6,6 +6,7 @@ export const useCallSession = () => {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const [sessionStartTime, setSessionStartTime] = useState<number | null>(null);
+  const [callError, setCallError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
 
   const [shouldSendAudio, setShouldSendAudio] = useState(true);
@@ -22,6 +23,7 @@ export const useCallSession = () => {
   const { isRecording, startCapture, stopCapture: stopAudioCapture, analyser } = useAudioCapture(handleAudioData);
 
   const startCall = async () => {
+    setCallError(null);
     try {
       // 1. Create Session
       const session = await apiService.createSession();
@@ -54,7 +56,8 @@ export const useCallSession = () => {
       wsRef.current = ws;
 
     } catch (error) {
-      // Silent error
+      // e.g. no voiceprint yet, or the backend is down: tell the user why nothing happened
+      setCallError(error instanceof Error ? error.message : 'Could not start the call');
     }
   };
 
@@ -92,6 +95,7 @@ export const useCallSession = () => {
     isRecording,
     isConnected,
     sessionStartTime,
+    callError,
     startCall,
     endCall,
     analyser,

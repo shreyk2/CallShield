@@ -26,7 +26,9 @@ export const apiService = {
     });
 
     if (!response.ok) {
-      throw new Error('Failed to create session');
+      // Surface the backend's reason (e.g. 409 "Enroll your voice first")
+      const body = await response.json().catch(() => null);
+      throw new Error(body?.detail || 'Failed to create session');
     }
 
     return response.json();

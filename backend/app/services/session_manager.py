@@ -5,6 +5,8 @@ import threading
 from dataclasses import dataclass, field
 from typing import Dict, Optional
 
+import numpy as np
+
 
 @dataclass
 class Session:
@@ -12,6 +14,8 @@ class Session:
     session_id: str
     user_id: str
     start_time: float
+    # Caller's voiceprint, loaded from Supabase once when the call starts
+    voiceprint: Optional[np.ndarray] = None
     # Audio buffers - will store raw PCM bytes
     raw_audio: list[bytes] = field(default_factory=list)  # All audio
     caller_audio: list[bytes] = field(default_factory=list)  # Only caller windows
@@ -33,7 +37,7 @@ class SessionManager:
         self.max_sessions = max_sessions
         self.timeout_seconds = timeout_seconds
     
-    def create_session(self, user_id: str = "demo_user") -> Session:
+    def create_session(self, user_id: str = "demo_user", voiceprint: Optional[np.ndarray] = None) -> Session:
         """Create a new session"""
         with self._lock:
             # Clean up old sessions if at capacity
@@ -48,6 +52,7 @@ class SessionManager:
                 session_id=session_id,
                 user_id=user_id,
                 start_time=time.time(),
+                voiceprint=voiceprint,
             )
             
             # Store in sessions dict

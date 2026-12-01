@@ -61,10 +61,7 @@ class Settings(BaseSettings):
     max_sessions: int = 100
     session_timeout_seconds: int = 300
     
-    # Data paths
-    data_dir: str = "../data"
-    enrollments_dir: str = "../data/enrollments"
-    embeddings_dir: str = "../data/embeddings"
+    # Voiceprints are stored in Supabase (public.voiceprints), not on disk
     
 
 @lru_cache()

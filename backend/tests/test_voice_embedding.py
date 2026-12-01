@@ -1,4 +1,4 @@
-"""VoiceEmbedding + enrollment tests. A fake encoder stands in for SpeechBrain,
+"""VoiceEmbedding tests. A fake encoder stands in for SpeechBrain,
 so nothing is downloaded and no real model runs."""
 import numpy as np
 import pytest
@@ -35,8 +35,8 @@ class FakeEncoder:
 
 
 @pytest.fixture
-def embedder(tmp_path):
-    e = VoiceEmbedding(embeddings_dir=str(tmp_path))
+def embedder():
+    e = VoiceEmbedding()
     e.model = FakeEncoder()  # skips the real lazy load
     return e
 
@@ -59,13 +59,11 @@ def test_mostly_silence_raises_and_never_calls_model(embedder):
     assert embedder.model.inputs == []
 
 
-def test_verify_speaker_passes_the_error_up(embedder, tmp_path):
-    np.save(tmp_path / "caller_embedding.npy", np.ones(192))
+def test_verify_speaker_passes_the_error_up(embedder):
     with pytest.raises(NotEnoughSpeech):
-        embedder.verify_speaker(audio(room(5)), "caller")
+        embedder.verify_speaker(audio(room(5)), np.ones(192))
 
 
-def test_verify_speaker_scores_speech(embedder, tmp_path):
-    np.save(tmp_path / "caller_embedding.npy", np.ones(192))
-    score = embedder.verify_speaker(audio(tone(3), room(2)), "caller")
+def test_verify_speaker_scores_speech_against_the_given_voiceprint(embedder):
+    score = embedder.verify_speaker(audio(tone(3), room(2)), np.ones(192))
     assert score == pytest.approx(1.0)  # fake encoder returns the same vector
