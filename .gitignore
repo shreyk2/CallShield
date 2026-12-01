@@ -41,9 +41,10 @@ env/
 .DS_Store
 Thumbs.db
 
-# Data
+# Data (includes backend/evals/data/: personal voice recordings for the eval)
 data/
 *.wav
+*.m4a
 *.mp3
 *.npy
 
