@@ -15,7 +15,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
 # Run as a regular user (uid 1000). Some hosts, like Hugging Face Spaces, require it.
-RUN useradd --create-home --uid 1000 app
+# The app folders are created here, as root, and handed to that user: the classic
+# Docker builder (used by Google Cloud Build) would otherwise create WORKDIR owned
+# by root, and the app user couldn't create the model folder inside it.
+RUN useradd --create-home --uid 1000 app \
+    && mkdir -p /home/app/backend/pretrained_models \
+    && chown -R app:app /home/app
 USER app
 ENV HOME=/home/app \
     PATH=/home/app/.local/bin:$PATH
@@ -27,11 +32,11 @@ RUN pip install --user \
         --index-url https://download.pytorch.org/whl/cpu \
         torch==2.9.1 torchaudio==2.9.1
 
-# 2. The rest of the dependencies (torch is already satisfied, so it isn't replaced).
-#    Only pyproject.toml is copied here, so code changes don't redo this slow layer.
-COPY --chown=app:app pyproject.toml ./
-RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']))" > /tmp/requirements.txt \
-    && pip install --user -r /tmp/requirements.txt
+# 2. Everything else at the exact versions in uv.lock (see requirements.txt), so the
+#    image runs what the tests ran on, not whatever is newest on build day.
+#    Only requirements.txt is copied here, so code changes don't redo this slow layer.
+COPY --chown=app:app requirements.txt ./
+RUN pip install --user -r requirements.txt
 
 # 3. Application code.
 COPY --chown=app:app app ./app

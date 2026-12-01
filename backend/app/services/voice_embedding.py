@@ -1,4 +1,6 @@
 """Voice Embedding - SpeechBrain ECAPA-TDNN for speaker verification"""
+from pathlib import Path
+
 import torch
 import numpy as np
 from typing import Optional
@@ -44,9 +46,12 @@ class VoiceEmbedding:
             from speechbrain.inference.speaker import EncoderClassifier
             
             print(f"Loading SpeechBrain model: {self.model_name}...")
+            savedir = Path("pretrained_models/spkrec-ecapa-voxceleb")
+            # Some SpeechBrain versions don't create missing parent folders
+            savedir.parent.mkdir(parents=True, exist_ok=True)
             self.model = EncoderClassifier.from_hparams(
                 source=self.model_name,
-                savedir="pretrained_models/spkrec-ecapa-voxceleb"
+                savedir=str(savedir)
             )
             print("✓ Model loaded successfully")
     

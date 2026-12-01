@@ -1,0 +1,306 @@
+# Exact versions for the Docker image, generated from uv.lock so the image
+# runs the same versions the tests run on. Regenerate after changing deps:
+#
+#   uv export --frozen --no-hashes --no-dev --no-emit-project --format requirements-txt \
+#     | grep -vE '^(nvidia-|triton==|torch==|torchaudio==)' > requirements.txt
+#
+# torch/torchaudio are installed separately in the Dockerfile from PyTorch's
+# CPU-only index; nvidia-*/triton are CUDA packages a CPU server never needs.
+#    uv export --frozen --no-hashes --no-dev --no-emit-project --format requirements-txt -o /private/tmp/claude-501/-Users-user--claude-spares-spare-5yFUTa/babf68ad-a371-4d4d-815b-5237cac0e3dd/scratchpad/req_full.txt
+annotated-doc==0.0.4
+    # via fastapi
+annotated-types==0.7.0
+    # via pydantic
+anyio==4.11.0
+    # via
+    #   httpx
+    #   httpx-ws
+    #   openai
+    #   starlette
+    #   watchfiles
+certifi==2025.11.12
+    # via
+    #   httpcore
+    #   httpx
+    #   requests
+cffi==2.1.1 ; platform_python_implementation != 'PyPy'
+    # via cryptography
+charset-normalizer==3.4.4
+    # via requests
+click==8.3.1
+    # via uvicorn
+colorama==0.4.6 ; sys_platform == 'win32'
+    # via
+    #   click
+    #   tqdm
+    #   uvicorn
+cryptography==50.0.2
+    # via google-auth
+distro==1.9.0
+    # via openai
+exceptiongroup==1.3.1 ; python_full_version < '3.11'
+    # via anyio
+fastapi==0.121.3
+    # via callshield
+filelock==3.20.0
+    # via
+    #   huggingface-hub
+    #   torch
+fish-audio-sdk==1.1.0
+    # via callshield
+fsspec==2025.10.0
+    # via
+    #   huggingface-hub
+    #   torch
+google-ai-generativelanguage==0.6.15
+    # via google-generativeai
+google-api-core==2.25.2 ; python_full_version >= '3.14'
+    # via
+    #   google-ai-generativelanguage
+    #   google-api-python-client
+    #   google-generativeai
+google-api-core==2.30.3 ; python_full_version < '3.14'
+    # via
+    #   google-ai-generativelanguage
+    #   google-api-python-client
+    #   google-generativeai
+google-api-python-client==2.202.0
+    # via google-generativeai
+google-auth==2.63.1
+    # via
+    #   google-ai-generativelanguage
+    #   google-api-core
+    #   google-api-python-client
+    #   google-auth-httplib2
+    #   google-generativeai
+google-auth-httplib2==0.4.4
+    # via google-api-python-client
+google-generativeai==0.8.6
+    # via callshield
+googleapis-common-protos==1.75.0
+    # via
+    #   google-api-core
+    #   grpcio-status
+grpcio==1.85.4
+    # via
+    #   google-api-core
+    #   grpcio-status
+grpcio-status==1.71.2
+    # via google-api-core
+h11==0.16.0
+    # via
+    #   httpcore
+    #   uvicorn
+    #   wsproto
+httpcore==1.0.9
+    # via
+    #   httpx
+    #   httpx-ws
+httplib2==0.32.1
+    # via
+    #   google-api-python-client
+    #   google-auth-httplib2
+httptools==0.7.1
+    # via uvicorn
+httpx==0.28.1
+    # via
+    #   callshield
+    #   fish-audio-sdk
+    #   httpx-ws
+    #   openai
+httpx-ws==0.8.2
+    # via fish-audio-sdk
+huggingface-hub==0.19.4
+    # via
+    #   callshield
+    #   speechbrain
+hyperpyyaml==1.2.2
+    # via speechbrain
+idna==3.11
+    # via
+    #   anyio
+    #   httpx
+    #   requests
+jinja2==3.1.6
+    # via torch
+jiter==0.12.0
+    # via openai
+joblib==1.5.2
+    # via speechbrain
+markupsafe==3.0.3
+    # via jinja2
+mpmath==1.3.0
+    # via sympy
+networkx==3.4.2 ; python_full_version < '3.11'
+    # via torch
+networkx==3.5 ; python_full_version >= '3.11'
+    # via torch
+numpy==2.2.6 ; python_full_version < '3.11'
+    # via
+    #   callshield
+    #   scipy
+    #   speechbrain
+numpy==2.3.5 ; python_full_version >= '3.11'
+    # via
+    #   callshield
+    #   scipy
+    #   speechbrain
+    # via
+    #   nvidia-cudnn-cu12
+    #   nvidia-cusolver-cu12
+    #   torch
+    # via torch
+    # via torch
+    # via torch
+    # via torch
+    # via torch
+    # via torch
+    # via torch
+    # via torch
+    # via
+    #   nvidia-cusolver-cu12
+    #   torch
+    # via torch
+    # via torch
+    # via
+    #   nvidia-cufft-cu12
+    #   nvidia-cusolver-cu12
+    #   nvidia-cusparse-cu12
+    #   torch
+    # via torch
+    # via torch
+openai==2.8.1
+    # via callshield
+ormsgpack==1.12.0
+    # via fish-audio-sdk
+packaging==25.0
+    # via
+    #   huggingface-hub
+    #   speechbrain
+proto-plus==1.28.2
+    # via
+    #   google-ai-generativelanguage
+    #   google-api-core
+protobuf==5.29.6
+    # via
+    #   google-ai-generativelanguage
+    #   google-api-core
+    #   google-generativeai
+    #   googleapis-common-protos
+    #   grpcio-status
+    #   proto-plus
+pyasn1==0.6.5
+    # via pyasn1-modules
+pyasn1-modules==0.4.2
+    # via google-auth
+pycparser==3.11 ; python_full_version < '3.11' and implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
+    # via cffi
+pycparser==3.12 ; python_full_version >= '3.11' and implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
+    # via cffi
+pydantic==2.12.4
+    # via
+    #   callshield
+    #   fastapi
+    #   fish-audio-sdk
+    #   google-generativeai
+    #   openai
+    #   pydantic-settings
+pydantic-core==2.41.5
+    # via pydantic
+pydantic-settings==2.12.0
+    # via callshield
+pyparsing==3.3.3
+    # via httplib2
+python-dotenv==1.2.1
+    # via
+    #   callshield
+    #   pydantic-settings
+    #   uvicorn
+python-multipart==0.0.20
+    # via callshield
+pyyaml==6.0.3
+    # via
+    #   huggingface-hub
+    #   hyperpyyaml
+    #   uvicorn
+requests==2.32.5
+    # via
+    #   callshield
+    #   google-api-core
+    #   huggingface-hub
+ruamel-yaml==0.18.16
+    # via hyperpyyaml
+ruamel-yaml-clib==0.2.15 ; python_full_version < '3.14' and platform_python_implementation == 'CPython'
+    # via ruamel-yaml
+scipy==1.15.3 ; python_full_version < '3.11'
+    # via
+    #   callshield
+    #   speechbrain
+scipy==1.16.3 ; python_full_version >= '3.11'
+    # via
+    #   callshield
+    #   speechbrain
+sentencepiece==0.2.1
+    # via speechbrain
+setuptools==80.9.0 ; python_full_version >= '3.12'
+    # via torch
+sniffio==1.3.1
+    # via
+    #   anyio
+    #   openai
+speechbrain==1.0.3
+    # via callshield
+starlette==0.50.0
+    # via fastapi
+sympy==1.14.0
+    # via torch
+    # via
+    #   callshield
+    #   speechbrain
+    #   torchaudio
+    # via
+    #   callshield
+    #   speechbrain
+tqdm==4.67.1
+    # via
+    #   google-generativeai
+    #   huggingface-hub
+    #   openai
+    #   speechbrain
+    # via torch
+typing-extensions==4.15.0
+    # via
+    #   anyio
+    #   cryptography
+    #   exceptiongroup
+    #   fastapi
+    #   google-generativeai
+    #   grpcio
+    #   huggingface-hub
+    #   openai
+    #   pydantic
+    #   pydantic-core
+    #   starlette
+    #   torch
+    #   typing-inspection
+    #   uvicorn
+typing-inspection==0.4.2
+    # via
+    #   pydantic
+    #   pydantic-settings
+uritemplate==4.2.0
+    # via google-api-python-client
+urllib3==2.5.0
+    # via requests
+uvicorn==0.38.0
+    # via callshield
+uvloop==0.22.1 ; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'
+    # via uvicorn
+watchfiles==1.1.1
+    # via uvicorn
+websockets==15.0.1
+    # via
+    #   callshield
+    #   uvicorn
+wsproto==1.3.2
+    # via httpx-ws
