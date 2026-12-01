@@ -1,4 +1,5 @@
 """Application configuration"""
+import json
 from functools import lru_cache
 from typing import Annotated
 
@@ -20,16 +21,19 @@ class Settings(BaseSettings):
     port: int = 8000
     
     # CORS: which websites may call this API. In deployment set CORS_ORIGINS to
-    # the frontend's URL(s), comma-separated, e.g.
+    # the frontend's URL(s), comma-separated or as a JSON list, e.g.
     #   CORS_ORIGINS=https://callshield.vercel.app,http://localhost:3000
+    #   CORS_ORIGINS=["https://callshield.vercel.app", "http://localhost:3000"]
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000", "http://localhost:5173"]
 
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, value):
         if isinstance(value, str):
+            text = value.strip()
+            items = json.loads(text) if text.startswith("[") else text.split(",")
             # A trailing slash would never match a browser's Origin header
-            return [o.strip().rstrip("/") for o in value.split(",") if o.strip()]
+            return [str(o).strip().rstrip("/") for o in items if str(o).strip()]
         return value
     
     # Audio settings
