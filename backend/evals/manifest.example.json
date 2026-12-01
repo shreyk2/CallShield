@@ -1,0 +1,11 @@
+{
+  "_comment": "Copy to evals/data/manifest.json (gitignored) and point at your own clips. Paths are relative to the manifest. A trial is genuine when speaker == enrolled. kind: human or synthetic (synthetic impostors are easier to reject and are reported separately).",
+  "enrollments": {
+    "customer": "customer_enroll.m4a"
+  },
+  "trials": [
+    {"enrolled": "customer", "clip": "customer_call.m4a", "speaker": "customer", "kind": "human"},
+    {"enrolled": "customer", "clip": "friend_talking.m4a", "speaker": "friend", "kind": "human"},
+    {"enrolled": "customer", "clip": "say_daniel.wav", "speaker": "daniel", "kind": "synthetic"}
+  ]
+}

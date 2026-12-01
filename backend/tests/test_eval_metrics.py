@@ -69,3 +69,34 @@ def test_dashboard_levels_use_rolling_average_of_five():
 def test_dashboard_levels_high_risk_below_half():
     levels = dashboard_levels([0.45, 0.45, 0.45])
     assert levels == {VERIFIED: 0.0, REVIEW: 0.0, HIGH_RISK: 1.0}
+
+
+# --- How run_voice_eval groups trial scores (no model needed) ----------------
+
+from evals.run_voice_eval import TrialResult, summarize  # noqa: E402
+
+
+def trial(speaker, scores, kind="human"):
+    return TrialResult(clip=f"{speaker}.wav", enrolled="customer", speaker=speaker,
+                       kind=kind, genuine=speaker == "customer", scores=scores)
+
+
+def test_summary_splits_genuine_human_and_synthetic_and_ignores_skips():
+    results = [
+        trial("customer", [0.9, None, 0.7, 0.85]),       # 1 of 3 scored below 0.8
+        trial("friend", [0.5, 0.82, None]),               # 1 of 2 at/above 0.8
+        trial("robot", [0.3, 0.4], kind="synthetic"),     # none get through
+    ]
+    s = summarize(results, threshold=0.8)
+    assert s["genuine_windows"] == 3
+    assert s["frr"] == pytest.approx(1 / 3)
+    assert s["far_human"] == pytest.approx(0.5)
+    assert s["far_synthetic"] == 0.0
+    assert s["eer_against"] == "human"  # real people are the meaningful test
+
+
+def test_summary_falls_back_to_synthetic_when_no_human_impostors():
+    results = [trial("customer", [0.9, 0.85]), trial("robot", [0.3], kind="synthetic")]
+    s = summarize(results, threshold=0.8)
+    assert math.isnan(s["far_human"])
+    assert s["eer_against"] == "synthetic"
