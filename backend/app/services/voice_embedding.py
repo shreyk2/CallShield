@@ -4,6 +4,18 @@ import numpy as np
 from pathlib import Path
 from typing import Optional
 
+from .speech_filter import keep_speech
+
+# Less speech than this (after removing pauses) gives an unreliable voiceprint.
+# Tuned on a real 52 s mock call: at 1.0 s, windows with ~1 s of speech still
+# scored as low as 0.61; at 2.0 s the lowest was 0.73 and windows wrongly
+# below the 0.8 threshold fell from 24% to 5%.
+MIN_SPEECH_SECONDS = 2.0
+
+
+class NotEnoughSpeech(ValueError):
+    """The audio did not contain enough speech to compute a voiceprint."""
+
 
 class VoiceEmbedding:
     """Speaker embedding and verification using SpeechBrain ECAPA-TDNN"""
@@ -12,10 +24,12 @@ class VoiceEmbedding:
         self,
         model_name: str = "speechbrain/spkrec-ecapa-voxceleb",
         embeddings_dir: str = "../data/embeddings",
+        sample_rate: int = 16000,
     ):
         self.model_name = model_name
         self.embeddings_dir = Path(embeddings_dir)
         self.embeddings_dir.mkdir(parents=True, exist_ok=True)
+        self.sample_rate = sample_rate
         self.model = None  # Lazy loaded
     
     def _load_model(self):
@@ -38,19 +52,30 @@ class VoiceEmbedding:
     
     def compute_embedding(self, audio_tensor: torch.Tensor) -> np.ndarray:
         """
-        Compute speaker embedding from audio tensor.
-        
+        Compute speaker embedding from the speech in an audio tensor.
+
+        Pauses and background noise are removed first (see speech_filter), so
+        enrollment and live verification compare voice against voice.
+
         Args:
             audio_tensor: 1D tensor of audio samples (mono, 16kHz)
-        
+
         Returns:
             192-dimensional embedding as numpy array
+
+        Raises:
+            NotEnoughSpeech: less than MIN_SPEECH_SECONDS of speech remained
         """
+        speech = keep_speech(audio_tensor, self.sample_rate)
+        if speech.speech_seconds < MIN_SPEECH_SECONDS:
+            raise NotEnoughSpeech(
+                f"only {speech.speech_seconds:.1f}s of speech (need {MIN_SPEECH_SECONDS:.1f}s)"
+            )
+
         self._load_model()
-        
+
         # SpeechBrain expects (batch, time)
-        if audio_tensor.dim() == 1:
-            audio_tensor = audio_tensor.unsqueeze(0)  # Add batch dimension
+        audio_tensor = speech.audio.unsqueeze(0)
         
         # Compute embedding
         with torch.no_grad():
