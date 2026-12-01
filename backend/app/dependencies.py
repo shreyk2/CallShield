@@ -1,3 +1,6 @@
+from dataclasses import dataclass
+from typing import Optional
+
 from fastapi import Header, HTTPException
 import jwt
 import os
@@ -19,19 +22,23 @@ def _get_jwks_client() -> jwt.PyJWKClient:
         _jwks_client = jwt.PyJWKClient(f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json")
     return _jwks_client
 
-async def verify_token(authorization: str = Header(...)):
+@dataclass(frozen=True)
+class AuthUser:
+    id: str           # Supabase auth user id (UUID): the stable key for per-user data
+    email: Optional[str]
+    token: str        # raw access token, forwarded to Supabase so Row Level Security applies
+
+
+def _decode(authorization: str) -> AuthUser:
     if not SUPABASE_JWT_SECRET or SUPABASE_JWT_SECRET == "your_jwt_secret_here":
-        # Fallback for development if secret is not set
-        # For now, we might want to allow it to pass or fail. 
-        # Let's fail to prompt the user to fix it.
         print("WARNING: SUPABASE_JWT_SECRET is not set.")
-        
+
     try:
         if not authorization.startswith("Bearer "):
             raise HTTPException(status_code=401, detail="Invalid authentication header format")
-            
+
         token = authorization.split(" ")[1]
-        
+
         alg = jwt.get_unverified_header(token).get("alg")
 
         if alg == "HS256":
@@ -46,8 +53,9 @@ async def verify_token(authorization: str = Header(...)):
                 raise HTTPException(status_code=500, detail="Server misconfiguration: Missing Supabase URL")
             signing_key = _get_jwks_client().get_signing_key_from_jwt(token)
             payload = jwt.decode(token, signing_key.key, algorithms=["ES256", "RS256"], audience="authenticated")
-        # Prefer email for display purposes in this demo, fallback to UUID
-        return payload.get('email', payload['sub'])
+        return AuthUser(id=payload["sub"], email=payload.get("email"), token=token)
+    except HTTPException:
+        raise  # keep deliberate errors (e.g. 500 misconfiguration) instead of turning them into 401s
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token has expired")
     except jwt.InvalidTokenError:
@@ -55,3 +63,14 @@ async def verify_token(authorization: str = Header(...)):
     except Exception as e:
         print(f"Auth error: {e}")
         raise HTTPException(status_code=401, detail="Authentication failed")
+
+
+async def get_current_user(authorization: str = Header(...)) -> AuthUser:
+    """The logged-in user: id for data access, email for display, token for Supabase."""
+    return _decode(authorization)
+
+
+async def verify_token(authorization: str = Header(...)) -> str:
+    """Display identity of the logged-in user (email, falling back to the user id)."""
+    user = _decode(authorization)
+    return user.email or user.id
