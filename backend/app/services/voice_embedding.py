@@ -12,6 +12,10 @@ from .speech_filter import keep_speech
 # below the 0.8 threshold fell from 24% to 5%.
 MIN_SPEECH_SECONDS = 2.0
 
+# Stored with each voiceprint. Bump when the model or preprocessing changes,
+# so voiceprints made the old way can be detected and the user asked to re-enroll.
+PIPELINE_VERSION = "ecapa-voxceleb/speech-filter-v1/min-speech-2s"
+
 
 class NotEnoughSpeech(ValueError):
     """The audio did not contain enough speech to compute a voiceprint."""

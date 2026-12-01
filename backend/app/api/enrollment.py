@@ -1,26 +1,24 @@
-"""Enrollment endpoints for voice registration"""
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel
-from typing import Optional
-import numpy as np
-from pathlib import Path
+"""Enrollment endpoints: create, read and delete the logged-in user's voiceprint.
 
-from ..services.voice_embedding import NotEnoughSpeech, get_voice_embedding
+Voiceprints live in Supabase (public.voiceprints). Every endpoint acts only
+on the caller's own voiceprint: the user comes from the login token, and
+Supabase's Row Level Security enforces the same rule on its side.
+"""
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
+
+from ..dependencies import AuthUser, get_current_user
 from ..services.audio_processor import AudioProcessor
-from ..config import get_settings
-from ..dependencies import verify_token
+from ..services.speech_filter import keep_speech
+from ..services.voice_embedding import PIPELINE_VERSION, NotEnoughSpeech, get_voice_embedding
+from ..services.voiceprint_store import VoiceprintStoreError, get_voiceprint_store
 
 router = APIRouter(prefix="/enrollment", tags=["enrollment"])
 
 audio_processor = AudioProcessor()
 voice_embedding = get_voice_embedding()
-settings = get_settings()
-
-
-class EnrollmentRequest(BaseModel):
-    user_id: str
-    name: str
 
 
 class EnrollmentResponse(BaseModel):
@@ -31,184 +29,114 @@ class EnrollmentResponse(BaseModel):
     embedding_dimension: Optional[int] = None
 
 
+class EnrollmentStatus(BaseModel):
+    enrolled: bool
+    name: Optional[str] = None
+    speech_seconds: Optional[float] = None
+    audio_seconds: Optional[float] = None
+    pipeline_version: Optional[str] = None
+    # False when the voiceprint was made by an older pipeline: re-enroll
+    up_to_date: Optional[bool] = None
+    updated_at: Optional[str] = None
+
+
+def _store_unavailable(e: VoiceprintStoreError) -> HTTPException:
+    print(f"✗ Voiceprint store error: {e}")
+    return HTTPException(status_code=503, detail="Voiceprint storage is unavailable. Please try again.")
+
+
 @router.post("/create", response_model=EnrollmentResponse)
 async def create_enrollment(
     audio: UploadFile = File(...),
     name: str = Form(...),
-    user_id: str = Depends(verify_token)
+    user: AuthUser = Depends(get_current_user),
 ):
     """
-    Create voice enrollment for a new user.
-    
-    Expects:
-    - name: Display name (e.g., "John Doe")
-    - audio: WAV file with 10+ seconds of clear speech (16kHz, mono preferred)
-    - Authorization: Bearer <token>
-    
-    Returns enrollment status and embedding info.
+    Create or replace the logged-in user's voiceprint.
+
+    Expects a WAV recording (16 kHz mono) with 10+ seconds of clear speech.
     """
     try:
-        # Validate audio file
         if not audio.filename.endswith(('.wav', '.mp3', '.m4a')):
-            raise HTTPException(
-                status_code=400,
-                detail="Audio file must be WAV, MP3, or M4A format"
-            )
-        
-        # Read audio data
+            raise HTTPException(status_code=400, detail="Audio file must be WAV, MP3, or M4A format")
+
         audio_data = await audio.read()
-        
-        # Convert to PCM chunks (assuming WAV format for now)
-        # For production, you'd want proper format detection and conversion
-        # Skip WAV header (44 bytes) if present
+
+        # Skip the 44-byte WAV header if present (the frontend sends 16 kHz mono PCM WAV)
         if audio_data.startswith(b'RIFF'):
             audio_data = audio_data[44:]
-        
-        # Convert bytes to chunks
-        chunk_size = 3200  # 100ms at 16kHz
-        audio_chunks = [
-            audio_data[i:i+chunk_size] 
-            for i in range(0, len(audio_data), chunk_size)
-        ]
-        
-        # Check minimum duration (at least 5 seconds)
+
+        chunk_size = 3200  # 100 ms at 16 kHz
+        audio_chunks = [audio_data[i:i + chunk_size] for i in range(0, len(audio_data), chunk_size)]
+
         if len(audio_chunks) < 50:
-            raise HTTPException(
-                status_code=400,
-                detail="Audio too short. Need at least 5 seconds of speech."
-            )
-        
-        # Convert to tensor
+            raise HTTPException(status_code=400, detail="Audio too short. Need at least 5 seconds of speech.")
+
         audio_tensor = audio_processor.concatenate_chunks(audio_chunks)
-        
-        # Generate embedding (pauses and background noise are removed first)
+
+        # Pauses and background noise are removed before the embedding is computed
         try:
             embedding = voice_embedding.compute_embedding(audio_tensor)
         except NotEnoughSpeech:
             raise HTTPException(
                 status_code=400,
-                detail="Not enough speech detected. Please record again and speak for the full time."
+                detail="Not enough speech detected. Please record again and speak for the full time.",
             )
-        
-        # Save enrollment
-        embeddings_dir = Path(settings.embeddings_dir)
-        embeddings_dir.mkdir(parents=True, exist_ok=True)
-        
-        embedding_path = embeddings_dir / f"{user_id}_embedding.npy"
-        np.save(embedding_path, embedding)
-        
-        # Save metadata
-        metadata = {
-            "user_id": user_id,
-            "name": name,
-            "embedding_dimension": len(embedding),
-            "audio_duration": len(audio_tensor) / 16000
-        }
-        
-        import json
-        metadata_path = embeddings_dir / f"{user_id}_metadata.json"
-        with open(metadata_path, 'w') as f:
-            json.dump(metadata, f, indent=2)
-        
+
+        try:
+            await get_voiceprint_store().save(
+                user.token,
+                user.id,
+                embedding,
+                pipeline_version=PIPELINE_VERSION,
+                display_name=name,
+                speech_seconds=round(keep_speech(audio_tensor).speech_seconds, 2),
+                audio_seconds=round(len(audio_tensor) / 16000, 2),
+            )
+        except VoiceprintStoreError as e:
+            raise _store_unavailable(e)
+
         return EnrollmentResponse(
-            user_id=user_id,
+            user_id=user.email or user.id,
             name=name,
             status="success",
             message=f"Successfully enrolled {name}",
-            embedding_dimension=len(embedding)
+            embedding_dimension=len(embedding),
         )
-        
+
     except HTTPException:
-        raise  # keep deliberate 4xx errors instead of turning them into 500s
+        raise  # keep deliberate errors instead of turning them into 500s
     except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Enrollment failed: {str(e)}"
-        )
+        raise HTTPException(status_code=500, detail=f"Enrollment failed: {str(e)}")
 
 
-@router.get("/check/{user_id}")
-async def check_enrollment(user_id: str):
-    """
-    Check if a user is enrolled.
-    
-    Returns enrollment status and metadata if exists.
-    """
-    embeddings_dir = Path(settings.embeddings_dir)
-    embedding_path = embeddings_dir / f"{user_id}_embedding.npy"
-    metadata_path = embeddings_dir / f"{user_id}_metadata.json"
-    
-    if not embedding_path.exists():
-        return {
-            "enrolled": False,
-            "user_id": user_id
-        }
-    
-    # Load metadata if exists
-    metadata = {}
-    if metadata_path.exists():
-        import json
-        with open(metadata_path, 'r') as f:
-            metadata = json.load(f)
-    
-    return {
-        "enrolled": True,
-        "user_id": user_id,
-        **metadata
-    }
+@router.get("/me", response_model=EnrollmentStatus)
+async def my_enrollment(user: AuthUser = Depends(get_current_user)):
+    """Whether the logged-in user has a voiceprint, and whether it is current."""
+    try:
+        vp = await get_voiceprint_store().get(user.token, user.id)
+    except VoiceprintStoreError as e:
+        raise _store_unavailable(e)
+    if vp is None:
+        return EnrollmentStatus(enrolled=False)
+    return EnrollmentStatus(
+        enrolled=True,
+        name=vp.display_name,
+        speech_seconds=vp.speech_seconds,
+        audio_seconds=vp.audio_seconds,
+        pipeline_version=vp.pipeline_version,
+        up_to_date=vp.pipeline_version == PIPELINE_VERSION,
+        updated_at=vp.updated_at,
+    )
 
 
-@router.delete("/delete/{user_id}")
-async def delete_enrollment(user_id: str):
-    """
-    Delete a user's enrollment.
-    
-    Removes embedding and metadata files.
-    """
-    embeddings_dir = Path(settings.embeddings_dir)
-    embedding_path = embeddings_dir / f"{user_id}_embedding.npy"
-    metadata_path = embeddings_dir / f"{user_id}_metadata.json"
-    
-    if not embedding_path.exists():
-        raise HTTPException(
-            status_code=404,
-            detail=f"User {user_id} not enrolled"
-        )
-    
-    # Delete files
-    embedding_path.unlink()
-    if metadata_path.exists():
-        metadata_path.unlink()
-    
-    return {
-        "status": "success",
-        "message": f"Deleted enrollment for {user_id}"
-    }
-
-
-@router.get("/list")
-async def list_enrollments():
-    """
-    List all enrolled users.
-    
-    Returns list of user_ids and their metadata.
-    """
-    embeddings_dir = Path(settings.embeddings_dir)
-    
-    if not embeddings_dir.exists():
-        return {"users": []}
-    
-    users = []
-    for embedding_file in embeddings_dir.glob("*_embedding.npy"):
-        user_id = embedding_file.stem.replace("_embedding", "")
-        metadata_path = embeddings_dir / f"{user_id}_metadata.json"
-        
-        user_info = {"user_id": user_id}
-        if metadata_path.exists():
-            import json
-            with open(metadata_path, 'r') as f:
-                user_info.update(json.load(f))
-        
-        users.append(user_info)
-    
-    return {"users": users}
+@router.delete("/me")
+async def delete_my_enrollment(user: AuthUser = Depends(get_current_user)):
+    """Delete the logged-in user's voiceprint."""
+    try:
+        deleted = await get_voiceprint_store().delete(user.token, user.id)
+    except VoiceprintStoreError as e:
+        raise _store_unavailable(e)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="No voiceprint to delete")
+    return {"status": "success", "message": "Voiceprint deleted"}
