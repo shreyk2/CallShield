@@ -1,7 +1,6 @@
 """Voice Embedding - SpeechBrain ECAPA-TDNN for speaker verification"""
 import torch
 import numpy as np
-from pathlib import Path
 from typing import Optional
 
 from .speech_filter import keep_speech
@@ -11,6 +10,10 @@ from .speech_filter import keep_speech
 # scored as low as 0.61; at 2.0 s the lowest was 0.73 and windows wrongly
 # below the 0.8 threshold fell from 24% to 5%.
 MIN_SPEECH_SECONDS = 2.0
+
+# Stored with each voiceprint. Bump when the model or preprocessing changes,
+# so voiceprints made the old way can be detected and the user asked to re-enroll.
+PIPELINE_VERSION = "ecapa-voxceleb/speech-filter-v1/min-speech-2s"
 
 
 class NotEnoughSpeech(ValueError):
@@ -23,12 +26,9 @@ class VoiceEmbedding:
     def __init__(
         self,
         model_name: str = "speechbrain/spkrec-ecapa-voxceleb",
-        embeddings_dir: str = "../data/embeddings",
         sample_rate: int = 16000,
     ):
         self.model_name = model_name
-        self.embeddings_dir = Path(embeddings_dir)
-        self.embeddings_dir.mkdir(parents=True, exist_ok=True)
         self.sample_rate = sample_rate
         self.model = None  # Lazy loaded
     
@@ -104,42 +104,21 @@ class VoiceEmbedding:
         
         return float(similarity)
     
-    def load_enrolled_embedding(self, user_id: str) -> Optional[np.ndarray]:
+    def verify_speaker(self, audio_tensor: torch.Tensor, enrolled_embedding: np.ndarray) -> float:
         """
-        Load pre-computed enrollment embedding from disk.
-        
-        Args:
-            user_id: User identifier (e.g., "demo_user")
-        
-        Returns:
-            Embedding array or None if not found
-        """
-        embedding_path = self.embeddings_dir / f"{user_id}_embedding.npy"
-        
-        if not embedding_path.exists():
-            print(f"✗ No enrollment found for user: {user_id}")
-            return None
-        
-        embedding = np.load(embedding_path)
-        print(f"✓ Loaded enrollment for {user_id}: shape {embedding.shape}")
-        return embedding
-    
-    def verify_speaker(self, audio_tensor: torch.Tensor, user_id: str) -> float:
-        """
-        Verify if audio matches enrolled speaker.
-        
+        Verify if audio matches the enrolled speaker's voiceprint.
+
         Args:
             audio_tensor: Audio to verify
-            user_id: User to verify against
-        
+            enrolled_embedding: The caller's stored voiceprint (loaded once
+                per call from Supabase when the session starts)
+
         Returns:
             Similarity score [0, 1] where higher = more similar
+
+        Raises:
+            NotEnoughSpeech: the audio held too little speech to judge
         """
-        # Load enrolled embedding
-        enrolled_embedding = self.load_enrolled_embedding(user_id)
-        if enrolled_embedding is None:
-            return 0.0  # No enrollment = no match
-        
         # Compute embedding for current audio
         current_embedding = self.compute_embedding(audio_tensor)
         

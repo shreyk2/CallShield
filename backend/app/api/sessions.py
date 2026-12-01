@@ -3,7 +3,8 @@ from fastapi import APIRouter, HTTPException, Depends
 from ..models.schemas import SessionCreate, SessionResponse, RiskResponse, RiskStatus, RiskFactor
 from ..services import get_session_manager
 from ..services.risk_engine import RiskEngine
-from ..dependencies import verify_token
+from ..dependencies import AuthUser, get_current_user
+from ..services.voiceprint_store import VoiceprintStoreError, get_voiceprint_store
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -12,17 +13,26 @@ risk_engine = RiskEngine()
 
 
 @router.post("", response_model=SessionResponse)
-async def create_session(user_id: str = Depends(verify_token)):
+async def create_session(user: AuthUser = Depends(get_current_user)):
     """
-    Create a new call session.
-    
+    Create a new call session for the logged-in user.
+
+    Loads the caller's voiceprint once here (this request carries their login
+    token), so the live audio loop never needs database access.
     Returns session_id and initial agent prompt.
     """
-    # Get session manager
+    try:
+        voiceprint = await get_voiceprint_store().get(user.token, user.id)
+    except VoiceprintStoreError as e:
+        print(f"✗ Voiceprint store error: {e}")
+        raise HTTPException(status_code=503, detail="Voiceprint storage is unavailable. Please try again.")
+    if voiceprint is None:
+        # Without a voiceprint every voice check would read as an impostor
+        raise HTTPException(status_code=409, detail="Enroll your voice first, then start the call.")
+
+    user_id = user.email or user.id  # display identity, as before
     session_manager = get_session_manager()
-    
-    # Create new session
-    session = session_manager.create_session(user_id=user_id)
+    session = session_manager.create_session(user_id=user_id, voiceprint=voiceprint.embedding)
     
     # Generate agent greeting
     agent_prompt = (

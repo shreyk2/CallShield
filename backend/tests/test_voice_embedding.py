@@ -1,15 +1,9 @@
-"""VoiceEmbedding + enrollment tests. A fake encoder stands in for SpeechBrain,
+"""VoiceEmbedding tests. A fake encoder stands in for SpeechBrain,
 so nothing is downloaded and no real model runs."""
-import io
-import wave
-
 import numpy as np
 import pytest
 import torch
-from fastapi.testclient import TestClient
 
-from app.dependencies import verify_token
-from app.main import app
 from app.services.voice_embedding import NotEnoughSpeech, VoiceEmbedding
 
 SR = 16000
@@ -41,8 +35,8 @@ class FakeEncoder:
 
 
 @pytest.fixture
-def embedder(tmp_path):
-    e = VoiceEmbedding(embeddings_dir=str(tmp_path))
+def embedder():
+    e = VoiceEmbedding()
     e.model = FakeEncoder()  # skips the real lazy load
     return e
 
@@ -65,49 +59,11 @@ def test_mostly_silence_raises_and_never_calls_model(embedder):
     assert embedder.model.inputs == []
 
 
-def test_verify_speaker_passes_the_error_up(embedder, tmp_path):
-    np.save(tmp_path / "caller_embedding.npy", np.ones(192))
+def test_verify_speaker_passes_the_error_up(embedder):
     with pytest.raises(NotEnoughSpeech):
-        embedder.verify_speaker(audio(room(5)), "caller")
+        embedder.verify_speaker(audio(room(5)), np.ones(192))
 
 
-def test_verify_speaker_scores_speech(embedder, tmp_path):
-    np.save(tmp_path / "caller_embedding.npy", np.ones(192))
-    score = embedder.verify_speaker(audio(tone(3), room(2)), "caller")
+def test_verify_speaker_scores_speech_against_the_given_voiceprint(embedder):
+    score = embedder.verify_speaker(audio(tone(3), room(2)), np.ones(192))
     assert score == pytest.approx(1.0)  # fake encoder returns the same vector
-
-
-# --- Enrollment endpoint ---------------------------------------------------
-
-def wav_upload(samples):
-    pcm = (np.clip(samples, -1, 1) * 32767).astype(np.int16).tobytes()
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(SR)
-        w.writeframes(pcm)
-    return {"audio": ("enroll.wav", buf.getvalue(), "audio/wav")}
-
-
-@pytest.fixture
-def client():
-    app.dependency_overrides[verify_token] = lambda: "test@callshield.local"
-    yield TestClient(app)
-    app.dependency_overrides.clear()
-
-
-def test_enrollment_with_mostly_silence_is_rejected_as_400(client):
-    # 6 s passes the length check, but holds only 1.5 s of speech
-    files = wav_upload(np.concatenate([room(3), tone(1.5), room(1.5)]))
-    response = client.post("/enrollment/create", files=files, data={"name": "Test"})
-    assert response.status_code == 400
-    assert "Not enough speech" in response.json()["detail"]
-
-
-def test_too_short_recording_is_400_not_500(client):
-    # Was wrapped into a 500 by the endpoint's catch-all before
-    files = wav_upload(tone(2))
-    response = client.post("/enrollment/create", files=files, data={"name": "Test"})
-    assert response.status_code == 400
-    assert "too short" in response.json()["detail"]

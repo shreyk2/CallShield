@@ -106,29 +106,31 @@ async def audio_stream(websocket: WebSocket, session_id: str):
                     settings.audio_chunk_size * 3  # 3 seconds instead of 1
                 ):
                     # Phase 3: Voice Verification - Use ONLY last 5 seconds (50 chunks)
-                    try:
-                        # Use only the last 5 seconds of audio for fresh comparison
-                        window_size = 50  # 50 chunks = 5 seconds at 0.1s per chunk
-                        recent_audio = session.caller_audio[-window_size:] if len(session.caller_audio) >= window_size else session.caller_audio
+                    # (skipped if the session has no voiceprint; the deepfake check below still runs)
+                    if session.voiceprint is not None:
+                        try:
+                            # Use only the last 5 seconds of audio for fresh comparison
+                            window_size = 50  # 50 chunks = 5 seconds at 0.1s per chunk
+                            recent_audio = session.caller_audio[-window_size:] if len(session.caller_audio) >= window_size else session.caller_audio
                         
-                        # Convert recent audio to tensor
-                        audio_tensor = audio_processor.concatenate_chunks(recent_audio)
+                            # Convert recent audio to tensor
+                            audio_tensor = audio_processor.concatenate_chunks(recent_audio)
                         
-                        # Verify against enrolled user (this is a FRESH score, not accumulated)
-                        match_score = voice_embedding.verify_speaker(
-                            audio_tensor,
-                            session.user_id
-                        )
+                            # Verify against enrolled user (this is a FRESH score, not accumulated)
+                            match_score = voice_embedding.verify_speaker(
+                                audio_tensor,
+                                session.voiceprint
+                            )
                         
-                        # Store match score
-                        session_manager.append_match_score(session_id, match_score)
-                        print(f"  ✅ Voice match score: {match_score:.3f} | Total scores: {len(session.match_scores)}")
+                            # Store match score
+                            session_manager.append_match_score(session_id, match_score)
+                            print(f"  ✅ Voice match score: {match_score:.3f} | Total scores: {len(session.match_scores)}")
 
-                    except NotEnoughSpeech as e:
-                        # Mostly pauses in this window: skip it rather than score silence
-                        print(f"  ⏸ Voice match skipped: {e}")
-                    except Exception as e:
-                        pass
+                        except NotEnoughSpeech as e:
+                            # Mostly pauses in this window: skip it rather than score silence
+                            print(f"  ⏸ Voice match skipped: {e}")
+                        except Exception as e:
+                            pass
                     
                     # Phase 4: Deepfake Detection (every 5 seconds)
                     # Only run if: (1) enough time has passed AND (2) we have 20+ seconds of audio

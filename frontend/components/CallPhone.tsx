@@ -6,6 +6,7 @@ import { useAgentAudio } from '@/hooks/useAgentAudio';
 import { Button } from "@/components/ui/button";
 import { Phone, PhoneOff, Mic, MicOff, Grid3x3, Volume2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
 
 interface CallPhoneProps {
   /** Narrow column next to the dashboard (Live Demo): tighter spacing, no placeholder buttons */
@@ -13,7 +14,7 @@ interface CallPhoneProps {
 }
 
 export function CallPhone({ compact = false }: CallPhoneProps) {
-  const { sessionId, isRecording, startCall, endCall, sessionStartTime, setShouldSendAudio } = useCallSession();
+  const { sessionId, isRecording, startCall, endCall, sessionStartTime, setShouldSendAudio, callError } = useCallSession();
   const { isAgentSpeaking, currentText } = useAgentAudio(isRecording, sessionStartTime, setShouldSendAudio);
   
   const [duration, setDuration] = useState(0);
@@ -165,6 +166,18 @@ export function CallPhone({ compact = false }: CallPhoneProps) {
               <span className="text-xs font-light">Mute</span>
             </Button>
         </div>
+
+        {/* Why the call didn't start (e.g. no voiceprint yet) */}
+        {callError && !isRecording && (
+          <div role="alert" className="text-center text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3">
+            {callError}
+            {callError.toLowerCase().includes('enroll') && (
+              <Link href="/enrollment" className="block mt-1 underline text-red-200 hover:text-white">
+                Go to Enrollment
+              </Link>
+            )}
+          </div>
+        )}
 
         {/* Main Action */}
         <div className={cn("flex justify-center", compact ? "pb-2" : "pb-8")}>
