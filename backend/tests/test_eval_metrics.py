@@ -95,6 +95,35 @@ def test_summary_splits_genuine_human_and_synthetic_and_ignores_skips():
     assert s["eer_against"] == "human"  # real people are the meaningful test
 
 
+def test_clones_are_reported_separately_and_left_out_of_eer():
+    results = [
+        trial("customer", [0.9, 0.85, 0.75]),
+        trial("friend", [0.5, 0.55]),
+        trial("robot", [0.4, 0.45], kind="synthetic"),
+        trial("ai_clone", [0.86, 0.84, 0.88], kind="clone"),  # sounds like the customer
+    ]
+    s = summarize(results, threshold=0.8)
+    assert s["far_clone"] == 1.0         # every clone window passes voice match...
+    assert s["far_synthetic"] == 0.0     # ...and is not blended into the TTS voices
+    assert s["clone_windows"] == 3
+    # EER against real people only: 0.75 genuine vs 0.55 friend is separable
+    assert s["eer"] == 0.0
+
+
+def test_unknown_kind_is_rejected(tmp_path):
+    import json
+
+    from evals.run_voice_eval import run
+
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "enrollments": {},
+        "trials": [{"enrolled": "c", "clip": "x.wav", "speaker": "y", "kind": "syntehtic"}],
+    }))
+    with pytest.raises(ValueError, match="kind must be one of"):
+        run(manifest, step=0.5, compare_old=False)
+
+
 def test_summary_falls_back_to_synthetic_when_no_human_impostors():
     results = [trial("customer", [0.9, 0.85]), trial("robot", [0.3], kind="synthetic")]
     s = summarize(results, threshold=0.8)

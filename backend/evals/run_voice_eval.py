@@ -33,6 +33,7 @@ from evals.metrics import (
     false_reject_rate,
 )
 
+KINDS = ("human", "synthetic", "clone")
 WINDOW_S = 5.0  # same as the live backend
 START_S = 3.0   # live scoring starts after 3 s of caller audio
 
@@ -42,7 +43,7 @@ class TrialResult:
     clip: str
     enrolled: str
     speaker: str
-    kind: str  # "human" or "synthetic"
+    kind: str  # "human", "synthetic" (generic TTS voice) or "clone" (AI copy of the enrolled voice)
     genuine: bool
     scores: list = field(default_factory=list)      # None = skipped (too little speech)
     old_scores: list = field(default_factory=list)  # raw audio, pre speech filter
@@ -87,6 +88,11 @@ class Scorer:
 def run(manifest_path: Path, step: float, compare_old: bool) -> list[TrialResult]:
     manifest = json.loads(manifest_path.read_text())
     base = manifest_path.parent
+    # Check the manifest before the (slow) model load
+    for trial in manifest["trials"]:
+        kind = trial.get("kind", "human")
+        if kind not in KINDS:
+            raise ValueError(f"{trial['clip']}: kind must be one of {KINDS}, got {kind!r}")
     scorer = Scorer()
 
     enrolled = {}
@@ -99,12 +105,13 @@ def run(manifest_path: Path, step: float, compare_old: bool) -> list[TrialResult
 
     results = []
     for trial in manifest["trials"]:
+        kind = trial.get("kind", "human")
         clip = load_clip(base / trial["clip"])
         new_emb, old_emb = enrolled[trial["enrolled"]]
         scores, old = scorer.score_clip(clip, new_emb, old_emb, step, compare_old)
         results.append(TrialResult(
             clip=trial["clip"], enrolled=trial["enrolled"], speaker=trial["speaker"],
-            kind=trial.get("kind", "human"), genuine=trial["speaker"] == trial["enrolled"],
+            kind=kind, genuine=trial["speaker"] == trial["enrolled"],
             scores=scores, old_scores=old,
         ))
     return results
@@ -113,8 +120,13 @@ def run(manifest_path: Path, step: float, compare_old: bool) -> list[TrialResult
 def summarize(results: list[TrialResult], threshold: float, use_old: bool = False) -> dict:
     pick = (lambda r: r.old_scores) if use_old else (lambda r: r.scored)
     genuine = [s for r in results if r.genuine for s in pick(r)]
-    human = [s for r in results if not r.genuine and r.kind == "human" for s in pick(r)]
-    synthetic = [s for r in results if not r.genuine and r.kind != "human" for s in pick(r)]
+    def impostors(kind):
+        return [s for r in results if not r.genuine and r.kind == kind for s in pick(r)]
+
+    human, synthetic, clone = impostors("human"), impostors("synthetic"), impostors("clone")
+    # EER is measured against other people. Clones are reported but left out:
+    # they are meant to sound like the customer, and are the deepfake
+    # detector's job, not the voice match's.
     impostor_for_eer = human or synthetic
     summary = {
         "threshold": threshold,
@@ -122,8 +134,10 @@ def summarize(results: list[TrialResult], threshold: float, use_old: bool = Fals
         "frr": false_reject_rate(genuine, threshold),
         "far_human": false_accept_rate(human, threshold),
         "far_synthetic": false_accept_rate(synthetic, threshold),
+        "far_clone": false_accept_rate(clone, threshold),
         "human_impostor_windows": len(human),
         "synthetic_impostor_windows": len(synthetic),
+        "clone_windows": len(clone),
     }
     if genuine and impostor_for_eer:
         eer = equal_error_rate(genuine, impostor_for_eer)
@@ -155,7 +169,7 @@ def print_report(results, threshold, alert_below, compare_old):
     print(f"\nAt threshold {threshold}:")
     for label, sm in rows:
         line = (f"  {label:18} false reject {pct(sm['frr'])}   false accept: human {pct(sm['far_human'])}, "
-                f"synthetic {pct(sm['far_synthetic'])}")
+                f"synthetic {pct(sm['far_synthetic'])}, clone {pct(sm['far_clone'])}")
         if "eer" in sm:
             line += f"   EER {pct(sm['eer'])} at {sm['eer_threshold']:.3f} (vs {sm['eer_against']})"
         print(line)
@@ -163,6 +177,9 @@ def print_report(results, threshold, alert_below, compare_old):
     if skipped_impostor:
         print(f"  note: {skipped_impostor} impostor windows were skipped (too little speech), "
               "so they could not be falsely accepted; see the skip column.")
+    if any(r.kind == "clone" for r in results):
+        print("  note: clones copy the customer's voice, so voice match is expected to accept them;")
+        print("        the deepfake check is what catches them. They are excluded from the EER.")
     if not any(not r.genuine and r.kind == "human" for r in results):
         print("  note: no human impostor clips, so false accept is only measured against synthetic voices.")
 
