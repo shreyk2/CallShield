@@ -1,0 +1,21 @@
+# Secrets: set these in the host's environment settings instead
+.env
+.env.*
+!.env.example
+
+# Local environments, caches and model downloads (the image downloads its own)
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+pretrained_models/
+
+# Not needed to run the server
+tests/
+evals/
+*.wav
+*.m4a
+*.mp3
+test_*.py
+debug_*
+*.md
